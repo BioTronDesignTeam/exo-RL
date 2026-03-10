@@ -1,10 +1,10 @@
 import numpy as np
 import torch as t
 
-from modules.relay_buffer import RelayBuffer
-from modules.ou_action_noise import OUActionNoise
-from modules.actor_network import ActorNetwork
-from modules.critic_network import CriticNetwork
+from .modules.relay_buffer import RelayBuffer
+from .modules.ou_action_noise import OUActionNoise
+from .modules.actor_network import ActorNetwork
+from .modules.critic_network import CriticNetwork
 
 # tau: target update rate (how fast the network updates)
 # gamma: future reward discount (between 0.0 and 1.0)
@@ -12,7 +12,7 @@ from modules.critic_network import CriticNetwork
 # hidden layers: process input with previous learning
 class Agent:
     def __init__(self, actor_learning_rate, critic_learning_rate, input_size, 
-            tau, env, gamma=0.99, num_actions=2, max_size=1000000, layer1_size=400, layer2_size=300, batch_size=64):
+            tau, gamma=0.99, num_actions=2, max_size=1000000, layer1_size=400, layer2_size=300, batch_size=64):
         self.gamma = gamma
         self.tau = tau
         self.batch_size = batch_size
@@ -21,7 +21,7 @@ class Agent:
         self.target_actor = ActorNetwork(actor_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'TargetActor')
         self.critic = CriticNetwork(critic_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'Critic')
         self.target_critic = CriticNetwork(critic_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'TargetCritic')
-        self.noise = OUActionNoise(action=np.zeros(num_actions))
+        self.noise = OUActionNoise(mean=np.zeros(num_actions))
         self.update_network_parameters(tau=1)
 
     def choose_action(self, observation):

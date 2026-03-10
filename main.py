@@ -1,19 +1,26 @@
 import numpy as np
+import asyncio
+from omni.isaac.kit import SimulationApp
 
 from data.data import MockData
 from ddpg.agent import Agent
+from sim.sim import Sim
 import utils.utils as utils
+
+# run script with: isaacsim --headless main.py
+app = SimulationApp({'headless': False})
 
 # process mock data
 data = MockData()
 gait_trajectory = data.get_trajectory(subject_id=1)
 
-env = None # initialize Isaac sim
+sim = Sim() 
+asyncio.run(sim.setup_scene())
 
 # input size: 10
 # number of output: 4
 agent = Agent(actor_learning_rate=1e-4, critic_learning_rate=1e-3, 
-    input_size=[10], tau=0.001, env=env, batch_size=64, layer1_size=400, layer2_size=300, num_actions=4)
+    input_size=[10], tau=0.001, batch_size=64, layer1_size=400, layer2_size=300, num_actions=4)
 
 np.random.seed(0)
 
@@ -44,26 +51,32 @@ for gait_data in gait_trajectory:
 
     done = False
     score = 0
-    observation = env.reset()
+    observation = sim.reset()
     while not done:
         action = agent.choose_action(observation)
 
+        # initially subtracts hip torque from knee torque to prevent over-assistance
         fused_torques = [
             w_ff * (left_knee_ff - left_hip_ff) + w_action * action[0], 
             w_ff * left_hip_ff + w_action * action[1],
             w_ff * (right_knee_ff - right_hip_ff) + w_action * action[2],
             w_ff * right_hip_ff + w_action * action[3]
         ]
-        # add back upper body compensation torque so sim reflect more realisticlally
+
+        # add upper body compensation torque back so sim reflects states more realisticlally
         fused_torques[0] += left_hip_ff
         fused_torques[2] += right_hip_ff
+        sim.robot_apply_torque(fused_torques)
 
-        new_state, done, info = env.step(fused_torques)
+        new_state = sim.get_robot_states()
+        sim_angles = new_state.positions
+        sim_vel = new_state.velocities
+        #use effors?
 
-        sim_angles = new_state['joint_positions']
-        sim_vel = new_state['joint_velocities']
+        # calculate angular velocity from mock gait data.
+        # in the future, we will use real IMUs data
         actual_vel = np.diff(gait_data, axis=0) / 0.01 # assume 100 hz step time
-        # without upper body compansation torque
+        # subtract upper body compansation torque as it was initially
         fused_torques[0] -= left_hip_ff
         fused_torques[2] -= right_hip_ff
 
