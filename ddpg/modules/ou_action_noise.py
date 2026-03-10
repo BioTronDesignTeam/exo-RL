@@ -21,5 +21,3 @@ class OUActionNoise:
             self.x_prev = self.x_init
         else:
             self.x_prev = np.zeros_like(self.mean)
-
-

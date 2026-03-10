@@ -32,17 +32,17 @@ class Agent:
         self.actor.train()
         return mean_prime.cpu().detach.numpy()
 
-    def record(self, state, action, reward, next_state, done):
-        self.relay_buffer.record(state, action, reward, next_state, done)
+    def record(self, state, action, reward, new_states, done):
+        self.relay_buffer.record(state, action, reward, new_states, done)
     
     def learn(self):
         if self.relay_buffer.counter < self.batch_size:
             return
-        state, action, reward, next_state, done = self.relay_buffer.sample_buffer(self.batch_size)
+        state, action, reward, new_states, done = self.relay_buffer.sample_buffer(self.batch_size)
 
         state = t.tensor(state, dtype=t.float).to(self.critic.device)
         action = t.tensor(action, dtype=t.float).to(self.critic.device)
-        next_state = t.tensor(next_state, dtype=t.float).to(self.critic.device)
+        new_states = t.tensor(new_states, dtype=t.float).to(self.critic.device)
         reward = t.tensor(reward, dtype=t.float).to(self.critic.device)
         done = t.tensor(done).to(self.critic.device)
 
@@ -50,8 +50,8 @@ class Agent:
         self.target_critic.eval()
         self.critic.eval()
 
-        target_actions = self.target_actor.forward(next_state)
-        target_critic_value = self.target_critic.forward(next_state, target_actions)
+        target_actions = self.target_actor.forward(new_states)
+        target_critic_value = self.target_critic.forward(new_states, target_actions)
         critic_value = self.critic.forward(state, action)
 
         target = []
