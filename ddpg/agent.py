@@ -21,85 +21,109 @@ class Agent:
         self.target_actor = ActorNetwork(actor_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'TargetActor')
         self.critic = CriticNetwork(critic_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'Critic')
         self.target_critic = CriticNetwork(critic_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'TargetCritic')
-        self.noise = OUActionNoise(mean=np.zeros(num_actions))
+        self.noise = OUActionNoise(action=np.zeros(num_actions))
         self.update_network_parameters(tau=1)
 
     def choose_action(self, observation):
         self.actor.eval()
         observation = t.tensor(observation, dtype=t.float).to(self.actor.device)
-        mean = self.actor(observation).to(self.actor.device)
-        mean_prime = mean + t.tensor(self.noise(), dtype=t.float).to(self.actor.device)
+        action = self.actor(observation).to(self.actor.device)
+        action_prime = action + t.tensor(self.noise(), dtype=t.float).to(self.actor.device)
         self.actor.train()
-        return mean_prime.cpu().detach.numpy()
+        return action_prime.cpu().detach.numpy()
 
-    def record(self, state, action, reward, new_states, done):
-        self.relay_buffer.record(state, action, reward, new_states, done)
+    def record(self, state, action, reward, next_state, done):
+        self.relay_buffer.record(state, action, reward, next_state, done)
     
     def learn(self):
+        # only start learning if the buffer has enough experiences
         if self.relay_buffer.counter < self.batch_size:
             return
-        state, action, reward, new_states, done = self.relay_buffer.sample_buffer(self.batch_size)
+        
+        # sample a batch of experiences
+        state, action, reward, next_state, done = self.relay_buffer.sample_buffer(self.batch_size)
 
+        # send the experience to the device (GPU/CPU)
         state = t.tensor(state, dtype=t.float).to(self.critic.device)
         action = t.tensor(action, dtype=t.float).to(self.critic.device)
-        new_states = t.tensor(new_states, dtype=t.float).to(self.critic.device)
+        next_state = t.tensor(next_state, dtype=t.float).to(self.critic.device)
         reward = t.tensor(reward, dtype=t.float).to(self.critic.device)
         done = t.tensor(done).to(self.critic.device)
 
+        # set networks to evaluation mode
         self.target_actor.eval()
         self.target_critic.eval()
         self.critic.eval()
 
-        target_actions = self.target_actor.forward(new_states)
-        target_critic_value = self.target_critic.forward(new_states, target_actions)
-        critic_value = self.critic.forward(state, action)
+        target_actions = self.target_actor.forward(next_state)
+        next_q_value = self.target_critic.forward(next_state, target_actions)
+        q_value = self.critic.forward(state, action)
 
-        target = []
+        # compute the target Q-values using the Bellman equation:
+        # target Q = reward + gamma * next_state_Q (if episode not finished)
+        target_q_values = []
         for j in range(self.batch_size):
-            target.append(reward[j] + self.gamma * target_critic_value[j] * done[j])
-        target = t.tensor(target).to(self.critic.device)
-        target = target.view(self.batch_size, 1)
+            target_q_values.append(reward[j] + self.gamma * next_q_value[j] * done[j])
+        target_q_values = t.tensor(target_q_values).to(self.critic.device)
+        target_q_values = target_q_values.view(self.batch_size, 1)
 
+        # train critic network:
+        # set network to training mode
         self.critic.train()
+        # clear old gradients stored in the critic optimizer
         self.critic.optimizer.zero_grad()
-        critic_loss = t.nn.functional.mse_loss(target, critic_value)
+        # compute critic loss (diff between predicted q and target q)
+        critic_loss = t.nn.functional.mse_loss(target_q_values, q_value)
+        # backpropagate the loss to compute gradients for critic weights
         critic_loss.backward()
+        # update critic network weights using the optimizer
         self.critic.optimizer.step()
 
+        # train actor network:
         self.critic.eval()
         self.actor.optimizer.zero_grad()
-        mean = self.actor.forward(state)
+        action = self.actor.forward(state)
         self.actor.train()
 
-        actor_loss = -self.critic.forward(state, mean)
+        # compute actor loss
+        # add a negative sign because we want to maximize Q-value but optimizers minimize loss
+        actor_loss = -self.critic.forward(state, action)
         actor_loss = t.mean(actor_loss) 
         actor_loss.backward()
         self.actor.optimizer.step()
 
+        # update target actor and targete critic network
         self.update_network_parameters()
 
     def update_network_parameters(self, tau=None):
         if tau is None:
             tau = self.tau
 
+        # get all parameters (weights and biases) from the networks
         actor_params = self.actor.named_parameters()
         critic_params = self.critic.named_parameters()
         target_actor_params = self.target_actor.named_parameters()
         target_critic_params = self.target_critic.named_parameters()
 
+        # convert parameter lists into dictionaries for easier access by name
         actor_state_dict = dict(actor_params)
         critic_state_dict = dict(critic_params)
         target_actor_dict = dict(target_actor_params)
         target_critic_dict = dict(target_critic_params)
 
+        # update target critic parameters:
+        # target_param = tau * main_param + (1 - tau) * target_param
         for name in critic_state_dict:
             critic_state_dict[name] = tau * critic_state_dict[name].clone() + (1 - tau) * target_critic_dict[name].clone()
         
+        # load the updated parameters into the target critic network
         self.target_critic.load_state_dict(critic_state_dict)
 
+        # update target actor parameters:
         for name in actor_state_dict:
             actor_state_dict[name] = tau * actor_state_dict[name].clone() + (1 - tau) * target_actor_dict[name].clone()
-
+            
+        # load the updated parameters into the target actor network
         self.target_actor.load_state_dict(actor_state_dict)
 
     def save_modules(self):
