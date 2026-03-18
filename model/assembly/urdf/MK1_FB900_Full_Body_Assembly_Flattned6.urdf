@@ -3,22 +3,22 @@
      Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
      For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
 <robot
-  name="MK1_FB900_Full_Body_Assembly_Flattned4">
+  name="assembly">
   <link
     name="Back_Plate_Link">
     <inertial>
       <origin
-        xyz="0.71491 -1.3462 0.96794"
+        xyz="0.714909644640723 -1.34621557799108 0.967936869552309"
         rpy="0 0 0" />
       <mass
-        value="0.7926" />
+        value="0.792603624113177" />
       <inertia
-        ixx="0.001221"
-        ixy="-9.4402E-13"
-        ixz="6.2291E-12"
-        iyy="0.015291"
-        iyz="8.3935E-13"
-        izz="0.014076" />
+        ixx="0.00122103079827945"
+        ixy="-9.44022371690514E-13"
+        ixz="6.22905694470258E-12"
+        iyy="0.0152909410531872"
+        iyz="8.39352580188567E-13"
+        izz="0.0140755252395713" />
     </inertial>
     <visual>
       <origin
@@ -31,7 +31,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.866666666666667 0.909803921568627 1 1" />
       </material>
     </visual>
     <collision>
@@ -48,17 +48,17 @@
     name="Right_HChassie_Link">
     <inertial>
       <origin
-        xyz="-0.34065 1.0882 1.0798"
+        xyz="-0.340645498166956 1.08820934822622 1.07981890118726"
         rpy="0 0 0" />
       <mass
-        value="1.2014" />
+        value="1.20142649065134" />
       <inertia
-        ixx="0.0050389"
-        ixy="4.5584E-08"
-        ixz="-5.9862E-08"
-        iyy="0.0041224"
-        iyz="-0.0010223"
-        izz="0.0030684" />
+        ixx="0.00503889722604952"
+        ixy="4.5584270152895E-08"
+        ixz="-5.98619048124909E-08"
+        iyy="0.00412237382055005"
+        iyz="-0.00102232781580552"
+        izz="0.00306837336250549" />
     </inertial>
     <visual>
       <origin
@@ -71,7 +71,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.866666666666667 0.909803921568627 1 1" />
       </material>
     </visual>
     <collision>
@@ -88,8 +88,8 @@
     name="Righ_HChassie_Joint"
     type="prismatic">
     <origin
-      xyz="0.59014 -2.637 -0.22002"
-      rpy="1.5708 0 3.1416" />
+      xyz="0.590140444957217 -2.63695747338463 -0.220016450996351"
+      rpy="1.5707963267949 0 3.14159265358979" />
     <parent
       link="Back_Plate_Link" />
     <child
@@ -106,17 +106,17 @@
     name="Right_Hip_Shaft_Link">
     <inertial>
       <origin
-        xyz="0 0.076037 0"
+        xyz="-2.22044604925031E-16 0.0760367620267218 0"
         rpy="0 0 0" />
       <mass
-        value="0.24714" />
+        value="0.247140054737339" />
       <inertia
-        ixx="0.00031397"
-        ixy="-3.1231E-20"
-        ixz="-3.3881E-21"
-        iyy="2.9765E-05"
-        iyz="1.3962E-19"
-        izz="0.00031429" />
+        ixx="0.000313979313826375"
+        ixy="2.0145563110396E-19"
+        ixz="-4.76671354631833E-08"
+        iyy="2.97646250879029E-05"
+        iyz="-9.99274635745307E-21"
+        izz="0.000314282730598866" />
     </inertial>
     <visual>
       <origin
@@ -129,7 +129,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.866666666666667 0.909803921568627 1 1" />
       </material>
     </visual>
     <collision>
@@ -146,8 +146,8 @@
     name="Right_Hip_Shaft_Joint"
     type="revolute">
     <origin
-      xyz="-0.40893 0.94591 1.0082"
-      rpy="3.1416 -0.1975 3.1416" />
+      xyz="-0.408934999878001 0.945911973619451 1.00821733765354"
+      rpy="3.14159265358979 -0.197503143321316 3.14159265358979" />
     <parent
       link="Right_HChassie_Link" />
     <child
@@ -164,17 +164,17 @@
     name="Right_Hip_Cycloidal_Link">
     <inertial>
       <origin
-        xyz="0.0036372 0.001349 -0.050207"
+        xyz="0.0056163 0.00085949 -0.050039"
         rpy="0 0 0" />
       <mass
         value="1.3722" />
       <inertia
-        ixx="0.0020018"
-        ixy="-4.6079E-19"
-        ixz="8.7755E-07"
-        iyy="0.0011818"
-        iyz="-4.3258E-18"
-        izz="0.0010768" />
+        ixx="0.0019818"
+        ixy="-0.00012282"
+        ixz="3.1805E-05"
+        iyy="0.0012007"
+        iyz="-4.1356E-06"
+        izz="0.0010779" />
     </inertial>
     <visual>
       <origin
@@ -187,7 +187,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.86667 0.9098 1 1" />
       </material>
     </visual>
     <collision>
@@ -222,17 +222,17 @@
     name="Right_UpperLegs_Link">
     <inertial>
       <origin
-        xyz="0.068532 -0.18637 0.043853"
+        xyz="0.044934873035311 -0.0482579868927144 0.195911572215743"
         rpy="0 0 0" />
       <mass
-        value="3.7472" />
+        value="3.74720914353767" />
       <inertia
-        ixx="0.0091149"
-        ixy="0.00043515"
-        ixz="-4.1472E-05"
-        iyy="0.0055451"
-        iyz="-0.00020022"
-        izz="0.0045505" />
+        ixx="0.00885082114234182"
+        ixy="0.00113616598140867"
+        ixz="0.000290279938793499"
+        iyy="0.0049058305754508"
+        iyz="-0.000223336532506875"
+        izz="0.00545383225584494" />
     </inertial>
     <visual>
       <origin
@@ -245,7 +245,7 @@
       <material
         name="6061Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.866666666666667 0.909803921568627 1 1" />
       </material>
     </visual>
     <collision>
@@ -262,14 +262,14 @@
     name="Right_UpperLeggs_Joint"
     type="revolute">
     <origin
-      xyz="0.0027775 0 -0.059936"
-      rpy="2.8664 0.046489 -3.0297" />
+      xyz="0.00277746680935242 0 -0.0599356795083108"
+      rpy="2.86639777451206 0.0464885521422837 -3.02973090722896" />
     <parent
       link="Right_Hip_Cycloidal_Link" />
     <child
       link="Right_UpperLegs_Link" />
     <axis
-      xyz="0.99268 0.11998 -0.01411" />
+      xyz="0.992676350499629 0.119977339853605 -0.0141103182242693" />
     <limit
       lower="-3.14"
       upper="3.14"
@@ -280,17 +280,17 @@
     name="Right_LowerLegs_Link">
     <inertial>
       <origin
-        xyz="0.054979 -0.12529 -0.066615"
+        xyz="0.048707 -0.19075 0.58739"
         rpy="0 0 0" />
       <mass
         value="2.5848" />
       <inertia
-        ixx="0.0055801"
-        ixy="0.00034455"
-        ixz="3.7127E-05"
-        iyy="0.0026422"
-        iyz="-0.00058882"
-        izz="0.0034749" />
+        ixx="0.0055345"
+        ixy="0.0003725"
+        ixz="0.00020224"
+        iyy="0.0026345"
+        iyz="0.00061168"
+        izz="0.0035283" />
     </inertial>
     <visual>
       <origin
@@ -303,7 +303,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.86667 0.9098 1 1" />
       </material>
     </visual>
     <collision>
@@ -320,14 +320,14 @@
     name="Right_LowerLegs_Joint"
     type="revolute">
     <origin
-      xyz="0.06191 -0.49997 0.10425"
-      rpy="-0.84857 -0.085607 0.051493" />
+      xyz="0.0619098304468051 -0.49997241991128 0.104254459997243"
+      rpy="-0.848567743488958 -0.0856074377243486 0.0514934342967472" />
     <parent
       link="Right_UpperLegs_Link" />
     <child
       link="Right_LowerLegs_Link" />
     <axis
-      xyz="0.99268 0.11998 -0.01411" />
+      xyz="0.992676350499629 0.119977339853602 -0.0141103182242762" />
     <limit
       lower="-3.14"
       upper="3.14"
@@ -338,17 +338,17 @@
     name="Left_HChassie_Link">
     <inertial>
       <origin
-        xyz="0.087332 1.0744 1.004"
+        xyz="0 0 0"
         rpy="0 0 0" />
       <mass
-        value="1.2014" />
+        value="0" />
       <inertia
-        ixx="0.0050389"
-        ixy="7.7304E-08"
-        ixz="9.3884E-08"
-        iyy="0.0041224"
-        iyz="0.0010223"
-        izz="0.0030684" />
+        ixx="0"
+        ixy="0"
+        ixz="0"
+        iyy="0"
+        iyz="0"
+        izz="0" />
     </inertial>
     <visual>
       <origin
@@ -359,9 +359,9 @@
           filename="package://assembly/meshes/Left_HChassie_Link.STL" />
       </geometry>
       <material
-        name="6061 Alloy">
+        name="">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="1 1 1 1" />
       </material>
     </visual>
     <collision>
@@ -378,8 +378,8 @@
     name="Left_HChassie_Joint"
     type="prismatic">
     <origin
-      xyz="0.45236 -0.55313 -0.20418"
-      rpy="1.5708 0 0" />
+      xyz="0.452363814365727 -0.55313346003615 -0.204183646873211"
+      rpy="1.5707963267949 0 0" />
     <parent
       link="Back_Plate_Link" />
     <child
@@ -396,17 +396,17 @@
     name="Left_Hip_Shaft_Link">
     <inertial>
       <origin
-        xyz="0 0.076037 0"
+        xyz="-0.0391096754613731 0.076036762026723 0.0107710991981456"
         rpy="0 0 0" />
       <mass
-        value="0.24714" />
+        value="0.247140054737338" />
       <inertia
-        ixx="0.00031397"
-        ixy="-1.5901E-19"
-        ixz="3.3881E-20"
-        iyy="2.9765E-05"
-        iyz="-2.3776E-19"
-        izz="0.00031429" />
+        ixx="0.000313990963393509"
+        ixy="-2.76939290007663E-19"
+        ixz="7.53068220674428E-08"
+        iyy="2.97646250879028E-05"
+        iyz="-1.97799877666875E-19"
+        izz="0.000314271081031729" />
     </inertial>
     <visual>
       <origin
@@ -419,7 +419,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.866666666666667 0.909803921568627 1 1" />
       </material>
     </visual>
     <collision>
@@ -436,8 +436,8 @@
     name="Left_Hip_Shaft_Joint"
     type="revolute">
     <origin
-      xyz="0.01905 0.93008 1.0756"
-      rpy="0 -0.26875 0" />
+      xyz="0.01905 0.930079169496316 1.07560667569494"
+      rpy="0 -0.268745050719746 0" />
     <parent
       link="Left_HChassie_Link" />
     <child
@@ -454,17 +454,17 @@
     name="Left_Hip_Cycloidal_Link">
     <inertial>
       <origin
-        xyz="0.0043123 0.001349 -0.050261"
+        xyz="0.032106 0.013199 -0.057895"
         rpy="0 0 0" />
       <mass
         value="1.3722" />
       <inertia
-        ixx="0.0020018"
-        ixy="-3.5237E-19"
-        ixz="8.7755E-07"
-        iyy="0.0011818"
-        iyz="-4.1674E-18"
-        izz="0.0010768" />
+        ixx="0.0019222"
+        ixy="0.00019078"
+        ixz="-0.00016105"
+        iyy="0.0012307"
+        iyz="-3.5885E-05"
+        izz="0.0011074" />
     </inertial>
     <visual>
       <origin
@@ -477,7 +477,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.86667 0.9098 1 1" />
       </material>
     </visual>
     <collision>
@@ -495,7 +495,7 @@
     type="revolute">
     <origin
       xyz="0 0.01 0"
-      rpy="1.5708 0 2.9364" />
+      rpy="1.5707963267949 0 2.93640642399818" />
     <parent
       link="Left_Hip_Shaft_Link" />
     <child
@@ -512,17 +512,17 @@
     name="Left_UpperLegs_Link">
     <inertial>
       <origin
-        xyz="0.065003 -0.18659 0.038378"
+        xyz="0.070036 -0.15361 -0.1059"
         rpy="0 0 0" />
       <mass
         value="3.7472" />
       <inertia
-        ixx="0.0091149"
-        ixy="0.00043515"
-        ixz="-4.1472E-05"
-        iyy="0.0055451"
-        iyz="-0.00020022"
-        izz="0.0045505" />
+        ixx="0.0084438"
+        ixy="0.0014714"
+        ixz="-0.00062376"
+        iyy="0.0058947"
+        iyz="0.00023354"
+        izz="0.004872" />
     </inertial>
     <visual>
       <origin
@@ -535,7 +535,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.86667 0.9098 1 1" />
       </material>
     </visual>
     <collision>
@@ -552,14 +552,14 @@
     name="Left_UpperLegs_Joint"
     type="revolute">
     <origin
-      xyz="0 0.0013208 -0.065357"
-      rpy="0.96197 0.090766 3.0613" />
+      xyz="0 0.00132079999999712 -0.0653566377452748"
+      rpy="0.961966968753592 0.0907662712801196 3.06131556222903" />
     <parent
       link="Left_Hip_Cycloidal_Link" />
     <child
       link="Left_UpperLegs_Link" />
     <axis
-      xyz="0.99268 0.11998 -0.01411" />
+      xyz="0.992676350499629 0.119977339853606 -0.0141103182242559" />
     <limit
       lower="-3.14"
       upper="3.14"
@@ -570,17 +570,17 @@
     name="Left_LowerLegs_Link">
     <inertial>
       <origin
-        xyz="0.051552 -0.1257 -0.066566"
+        xyz="0.15152 -0.17798 -0.42313"
         rpy="0 0 0" />
       <mass
         value="2.5848" />
       <inertia
-        ixx="0.0055801"
-        ixy="0.00034455"
-        ixz="3.7128E-05"
-        iyy="0.0026422"
-        iyz="-0.00058882"
-        izz="0.0034749" />
+        ixx="0.0052008"
+        ixy="0.0009689"
+        ixz="-0.00023761"
+        iyy="0.0027536"
+        iyz="-0.00049865"
+        izz="0.0037428" />
     </inertial>
     <visual>
       <origin
@@ -593,7 +593,7 @@
       <material
         name="6061 Alloy">
         <color
-          rgba="0.75 0.75 0.75 1" />
+          rgba="0.86667 0.9098 1 1" />
       </material>
     </visual>
     <collision>
@@ -610,14 +610,14 @@
     name="Left_LowerLegs_Joint"
     type="revolute">
     <origin
-      xyz="0.061808 -0.49978 0.098732"
-      rpy="0.36213 0.043725 0.0028023" />
+      xyz="0.0618076860279048 -0.499776833261927 0.0987315240976068"
+      rpy="0.362126760332717 0.0437247954931425 0.00280234993430061" />
     <parent
       link="Left_UpperLegs_Link" />
     <child
       link="Left_LowerLegs_Link" />
     <axis
-      xyz="0.99268 0.11998 -0.01411" />
+      xyz="0.992676350499629 0.119977339853606 -0.0141103182242676" />
     <limit
       lower="-3.14"
       upper="3.14"
