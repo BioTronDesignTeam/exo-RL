@@ -2,12 +2,12 @@ import numpy as np
 
 # stores past experience for training the agent
 class RelayBuffer:
-    def __init__(self, max_size, input_shape, num_actions):
+    def __init__(self, max_size, input_size, num_actions):
         self.max_size = max_size
         self.counter = 0 # number of times record() was called
         # initialize all buffers to zero
-        self.state_buffer = np.zeros((self.max_size, *input_shape))
-        self.new_state_buffer = np.zeros((self.max_size, *input_shape))
+        self.state_buffer = np.zeros((self.max_size, input_size))
+        self.new_state_buffer = np.zeros((self.max_size, input_size))
         self.action_buffer = np.zeros((self.max_size, num_actions))
         self.reward_buffer = np.zeros(self.max_size)
         self.terminal_buffer = np.zeros(self.max_size, dtype=np.float32)
