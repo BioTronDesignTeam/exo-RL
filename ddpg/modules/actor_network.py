@@ -51,6 +51,7 @@ class ActorNetwork(t.nn.Module):
         x = t.nn.functional.relu(x)
         # scales the output in [-1, 1] using tanh, limiting the final torque
         x = t.tanh(self.mu(x))
+        return x
 
     def save_checkpoint(self):
         print('... saving checkpoint ...')

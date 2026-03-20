@@ -30,7 +30,7 @@ class Agent:
         action = self.actor(observation).to(self.actor.device)
         action_prime = action + t.tensor(self.noise(), dtype=t.float).to(self.actor.device)
         self.actor.train()
-        return action_prime.cpu().detach.numpy()
+        return action_prime.cpu().detach().numpy()
 
     def record(self, state, action, reward, next_state, done):
         self.relay_buffer.record(state, action, reward, next_state, done)
