@@ -1,7 +1,7 @@
 import numpy as np
 
 # stores past experience for training the agent
-class RelayBuffer:
+class ReplayBuffer:
     def __init__(self, max_size, input_size, num_actions):
         self.max_size = max_size
         self.counter = 0 # number of times record() was called
@@ -25,7 +25,8 @@ class RelayBuffer:
 
     # randomly sample a batch of experiences for training
     def sample_buffer(self, batch_size):
-        max_size = min(self.counter, batch_size)
+        assert self.counter >= batch_size
+        max_size = min(self.counter, self.max_size)
         batch = np.random.choice(max_size, batch_size)
         states = self.state_buffer[batch]
         new_state = self.new_state_buffer[batch]

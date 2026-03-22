@@ -1,7 +1,7 @@
 import numpy as np
 import torch as t
 
-from .modules.relay_buffer import RelayBuffer
+from .modules.replay_buffer import ReplayBuffer
 from .modules.ou_action_noise import OUActionNoise
 from .modules.actor_network import ActorNetwork
 from .modules.critic_network import CriticNetwork
@@ -16,7 +16,7 @@ class Agent:
         self.gamma = gamma
         self.tau = tau
         self.batch_size = batch_size
-        self.relay_buffer = RelayBuffer(max_size, input_size, num_actions)
+        self.replay_buffer = ReplayBuffer(max_size, input_size, num_actions)
         self.actor = ActorNetwork(actor_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'Actor')
         self.target_actor = ActorNetwork(actor_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'TargetActor')
         self.critic = CriticNetwork(critic_learning_rate, input_size, layer1_size, layer2_size, num_actions, 'Critic')
@@ -26,46 +26,41 @@ class Agent:
 
     def choose_action(self, observation):
         self.actor.eval()
-        observation = t.tensor(observation, dtype=t.float).to(self.actor.device)
+        observation = t.tensor(observation, dtype=t.float).unsqueeze(0).to(self.actor.device)
         action = self.actor(observation).to(self.actor.device)
         action_prime = action + t.tensor(self.noise(), dtype=t.float).to(self.actor.device)
         self.actor.train()
-        return action_prime.cpu().detach().numpy()
+        return action_prime.cpu().detach().numpy().squeeze()
 
     def record(self, state, action, reward, next_state, done):
-        self.relay_buffer.record(state, action, reward, next_state, done)
+        self.replay_buffer.record(state, action, reward, next_state, done)
     
     def learn(self):
         # only start learning if the buffer has enough experiences
-        if self.relay_buffer.counter < self.batch_size:
+        if self.replay_buffer.counter < self.batch_size:
             return
         
         # sample a batch of experiences
-        state, action, reward, next_state, done = self.relay_buffer.sample_buffer(self.batch_size)
+        state, action, reward, next_state, done = self.replay_buffer.sample_buffer(self.batch_size)
 
         # send the experience to the device (GPU/CPU)
         state = t.tensor(state, dtype=t.float).to(self.critic.device)
         action = t.tensor(action, dtype=t.float).to(self.critic.device)
         next_state = t.tensor(next_state, dtype=t.float).to(self.critic.device)
         reward = t.tensor(reward, dtype=t.float).to(self.critic.device)
-        done = t.tensor(done).to(self.critic.device)
+        done = t.tensor(done, dtype=t.float).to(self.critic.device)
 
         # set networks to evaluation mode
         self.target_actor.eval()
         self.target_critic.eval()
         self.critic.eval()
 
-        target_actions = self.target_actor.forward(next_state)
-        next_q_value = self.target_critic.forward(next_state, target_actions)
-        q_value = self.critic.forward(state, action)
+        with t.no_grad():
+            target_actions = self.target_actor.forward(next_state)
+            next_q_value = self.target_critic.forward(next_state, target_actions)
+            target_q_values = reward.unsqueeze(1) + self.gamma * next_q_value * done.unsqueeze(1)
 
-        # compute the target Q-values using the Bellman equation:
-        # target Q = reward + gamma * next_state_Q (if episode not finished)
-        target_q_values = []
-        for j in range(self.batch_size):
-            target_q_values.append(reward[j] + self.gamma * next_q_value[j] * done[j])
-        target_q_values = t.tensor(target_q_values).to(self.critic.device)
-        target_q_values = target_q_values.view(self.batch_size, 1)
+        q_value = self.critic.forward(state, action)
 
         # train critic network:
         # set network to training mode
@@ -81,9 +76,9 @@ class Agent:
 
         # train actor network:
         self.critic.eval()
+        self.actor.train()
         self.actor.optimizer.zero_grad()
         action = self.actor.forward(state)
-        self.actor.train()
 
         # compute actor loss
         # add a negative sign because we want to maximize Q-value but optimizers minimize loss

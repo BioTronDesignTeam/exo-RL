@@ -1,5 +1,6 @@
 # add additional libraries from venv
-# to install additional libraries to isaacsim python venv: C:\Users\NexusUser\IsaacLab\_isaac_sim\kit\python\python.exe -m pip install [library names]
+# to install additional libraries to isaacsim python venv:
+#   C:\Users\NexusUser\IsaacLab\_isaac_sim\kit\python\python.exe -m pip install [library names]
 import os
 from isaacsim import SimulationApp
 
@@ -17,7 +18,6 @@ from isaacsim.core.utils.prims import create_prim
 class Sim:
     def __init__(self):
         self.world = None
-        self.robot = None
         self.robot_prim = None
         self.asset_path = None
 

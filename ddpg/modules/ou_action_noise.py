@@ -24,7 +24,7 @@ class OUActionNoise:
     # called at the start of each episode to reset the noise 
     # episode = one complete loop of the agent interacting with the environment (from start to finish)
     def reset(self):
-        if (self.x_init is not None):
+        if self.x_init is not None:
             self.x_prev = self.x_init
         else:
             self.x_prev = np.zeros_like(self.mean)
