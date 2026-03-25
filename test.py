@@ -1,9 +1,8 @@
 import numpy as np
-import os
 
-from sim.sim import Sim, app
-from mock_data.data import MockData
-from funcs.funcs import ff_torque
+from sim import Sim, app
+from data import MockData
+from utils import ff_torque
 
 sim = Sim() 
 sim.setup_scene()

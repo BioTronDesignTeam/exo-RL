@@ -1,9 +1,11 @@
 import numpy as np
 
-from mock_data.data import MockData
+from data import MockData
 from ddpg.agent import Agent
-from funcs.funcs import ff_torque, clamp, compute_reward
-from sim.sim import Sim, app
+from utils import ff_torque, clamp, compute_reward
+from sim import Sim, app
+
+from plot import plot_angles, plot_rewards, plot_torques, JOINT_NAMES
 
 # launch a script with isaacsim using isim.bat: ex) isim.bat main.py
 
@@ -36,7 +38,7 @@ LEARN_EVERY = 4 # learn every 4 steps
 MAX_STEPS = len(gait_trajectory)
 JOINTS = [2, 3, 4, 5, 6, 7, 8, 9] # exclude chassie joints
 TORQUE_JOINTS = [6, 7, 8, 9] # output torque for cyclodial and lower leg joints
-MAX_EPISODES = 999 # TODO: configure number of episodes to run
+MAX_EPISODES = 5# TODO: configure number of episodes to run
 MAX_TORQUE = 20
 
 score_history = []
@@ -49,6 +51,17 @@ gait_data = None
 observation = None
 prev_angles = None
 joint_vel = None
+
+# used for plotting
+desired_left_knee_angles = []
+desired_right_knee_angles = []
+desired_left_hip_angles = []
+desired_right_hip_angles = []
+sim_left_knee_angles = []
+sim_right_knee_angles = []
+sim_left_hip_angles = []
+sim_right_hip_angles = []
+rewards = []
 
 left_hip_ff = 0
 left_knee_ff = 0
@@ -98,8 +111,13 @@ while app.is_running():
         left_hip_vel   = angle_diff[1] / sim.dt
         right_knee_vel = angle_diff[2] / sim.dt
         right_hip_vel  = angle_diff[3] / sim.dt
-        
         joint_vel = [right_hip_vel, left_hip_vel, right_knee_vel, left_knee_vel]
+        
+        # update for plotting
+        desired_left_knee_angles.append(gait_data[0])
+        desired_left_hip_angles.append(gait_data[1])
+        desired_right_knee_angles.append(gait_data[2])
+        desired_right_hip_angles.append(gait_data[3])
 
         # compute feedforward torque
         left_hip_ff   = clamp(ff_torque(left_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
@@ -115,7 +133,7 @@ while app.is_running():
         ])
         # get assistive torque to the current states
         action = agent.choose_action(observation)
-        print(action)
+        #print(action)
 
         # further calculate assistive torques in our way, fusing with action torque:
         torques = np.zeros((1, sim.robot.num_joints))
@@ -154,6 +172,13 @@ while app.is_running():
         )
         score += reward
 
+        # update for plotting
+        sim_left_hip_angles.append(sim_angles[1])
+        sim_right_hip_angles.append(sim_angles[0])
+        sim_left_knee_angles.append(sim_angles[3])
+        sim_right_knee_angles.append(sim_angles[2])
+        rewards.append(reward)
+        
         # new state
         new_observation = np.concatenate([
             raw_new.positions[0, JOINTS],
@@ -173,6 +198,24 @@ while app.is_running():
             print(f"Episode {episode} | Score: {score:.2f} | Avg: {np.mean(score_history[-25:]):.2f}")
             if step % LEARN_EVERY == 0:
                 agent.save_modules()
+            if episode == MAX_EPISODES:
+                break
 
-##app.close()
-# TODO: plot graph
+# convert to degrees
+sim_left_hip_angles = np.rad2deg(sim_left_hip_angles)
+sim_right_hip_angles = np.rad2deg(sim_right_hip_angles)
+sim_left_knee_angles = np.rad2deg(sim_left_knee_angles)
+sim_right_knee_angles = np.rad2deg(sim_right_knee_angles)
+
+# plot graphs
+plot_angles(desired_angles=desired_left_hip_angles, sim_angles=sim_left_hip_angles, 
+            episode=MAX_EPISODES, joint=JOINT_NAMES.L_HIP)
+plot_angles(desired_angles=desired_right_hip_angles, sim_angles=sim_right_hip_angles, 
+            episode=MAX_EPISODES, joint=JOINT_NAMES.R_HIP)
+plot_angles(desired_angles=desired_left_knee_angles, sim_angles=sim_left_knee_angles, 
+            episode=MAX_EPISODES, joint=JOINT_NAMES.L_KNEE)
+plot_angles(desired_angles=desired_right_knee_angles, sim_angles=sim_right_knee_angles, 
+            episode=MAX_EPISODES, joint=JOINT_NAMES.R_KNEE)
+plot_rewards(rewards=rewards, episode=MAX_EPISODES)
+
+app.close()

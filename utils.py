@@ -9,7 +9,7 @@ def compute_reward(desired_angles, actual_angles, desired_vel, actual_vel, torqu
     vel_error = np.sum((desired_vel - actual_vel) ** 2)
     torque = np.sum(torques ** 2)
     #print(f"angle_error: {angle_error:.3f}| vel_error: {vel_error:.3f} | torque: {torque:.3f}")  
-    reward = -(0.5 * angle_error + 0.3 * vel_error + 0.3 * torque)
+    reward = -(1 * angle_error + 0.3 * vel_error + 0.3 * torque)
     return reward
 
 def clamp(value: float, min: float, max: float) -> float:
