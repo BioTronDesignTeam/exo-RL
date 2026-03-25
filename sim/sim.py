@@ -16,26 +16,25 @@ from isaacsim.core.utils.viewports import set_camera_view
 from isaacsim.core.utils.prims import create_prim
 
 class Sim:
-    def __init__(self):
-        self.world = None
-        self.robot_prim = None
-        self.asset_path = None
+    def __init__(self, dt=0.005):
+        self.dt = dt
 
     def setup_scene(self):
         # create the simulation world
         self.world = World(stage_units_in_meters=1.0)
         self.world.scene.add_default_ground_plane()
+        self.world.set_simulation_dt(physics_dt=self.dt)
 
         # load exo usd
         self.asset_path = os.path.join(
             os.getcwd(), "model", "assembly-usd", "MK1_FB900_Full_Body_Assembly_Flattned7.usd")
         print("Loading USD from:", self.asset_path)
 
-        # add robot to the world 
         self.robot_prim = add_reference_to_stage(
             usd_path=self.asset_path,
             prim_path="/World/Exo"
         )
+
         # create an Articulation object for robot control
         self.robot : Articulation = Articulation(prim_paths_expr="/World/Exo", name="Exo")
         assert self.robot

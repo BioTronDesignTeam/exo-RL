@@ -2,19 +2,19 @@ import numpy as np
 
 from mock_data.data import MockData
 from ddpg.agent import Agent
-import funcs.funcs as funcs
+from funcs.funcs import ff_torque, clamp, compute_reward
 from sim.sim import Sim, app
 
 # launch a script with isaacsim using isim.bat: ex) isim.bat main.py
 
 # process mock data
 data = MockData()
-gait_trajectory = data.get_trajectory(subject_id=1)
+gait_trajectory = data.get_trajectory(subject_id=4)
 
-sim = Sim() 
+sim = Sim(dt=0.005) 
 sim.setup_scene()
 
-# input size:  8 joint angles for now
+# input size:  16 = 8 joint angles + 8 joint angular velocity
 # number of output (action): 4 torques for knee and hip joints
 # joints info:
 # ['Left_HChassie_Joint', 'Righ_HChassie_Joint'
@@ -24,26 +24,20 @@ sim.setup_scene()
 #  'Left_LowerLegs_Joint', 'Right_LowerLegs_Joint']
 
 agent = Agent(actor_learning_rate=1e-4, critic_learning_rate=1e-3, 
-    input_size=8, tau=0.001, batch_size=64, layer1_size=400, layer2_size=300, num_actions=4)
-
-learn_every = 4 # learn every 4 steps, quite frequently
+              input_size=16, tau=0.001, batch_size=64, layer1_size=400, layer2_size=300, num_actions=4)
 
 np.random.seed(0)
 
-# assume mass (kg)
-mass_person = 70
-mass_thigh = mass_person * 0.11 
-mass_shank = mass_person * 0.045
-# lengths of center of mass (m)
-len_thigh_com = 0.16 
-len_shank_com = 0.19 
-# torque weighting
-w_ff = 0.5
-w_action = 0.8
+# constants
+W_FF = 0.5
+W_ACTION = 0.8
+VEL_GAIN = 10
+LEARN_EVERY = 4 # learn every 4 steps
 MAX_STEPS = len(gait_trajectory)
 JOINTS = [2, 3, 4, 5, 6, 7, 8, 9] # exclude chassie joints
 TORQUE_JOINTS = [6, 7, 8, 9] # output torque for cyclodial and lower leg joints
-MAX_EPISODES = 0 # TODO: configure number of episodes to run
+MAX_EPISODES = 999 # TODO: configure number of episodes to run
+MAX_TORQUE = 20
 
 score_history = []
 episode = 0
@@ -60,8 +54,6 @@ left_hip_ff = 0
 left_knee_ff = 0
 right_hip_ff = 0
 right_knee_ff = 0
-
-factor = 1 # torque factor
 
 sim.reset(reset_robot=False)
 sim.robot.set_velocities(np.zeros((1, 6)))
@@ -98,48 +90,51 @@ while app.is_running():
             angle_diff = gait_data
         else:
             angle_diff = gait_data - prev_angles
-
+        
         # TODO: get velocity from real sensors
-        left_knee_angle  = angle_diff[0]
-        left_hip_angle   = angle_diff[1]
-        right_knee_angle = angle_diff[2]
-        right_hip_angle  = angle_diff[3]
+        angle_diff = np.deg2rad(angle_diff)
+        # vel unit: rps
+        left_knee_vel  = angle_diff[0] / sim.dt
+        left_hip_vel   = angle_diff[1] / sim.dt
+        right_knee_vel = angle_diff[2] / sim.dt
+        right_hip_vel  = angle_diff[3] / sim.dt
+        
+        joint_vel = [right_hip_vel, left_hip_vel, right_knee_vel, left_knee_vel]
 
         # compute feedforward torque
-        left_hip_ff   = funcs.ff_torque(left_hip_angle,   len_thigh_com, mass_thigh)
-        left_knee_ff  = funcs.ff_torque(left_knee_angle,  len_shank_com, mass_shank)
-        right_hip_ff  = funcs.ff_torque(right_hip_angle,  len_thigh_com, mass_thigh)
-        right_knee_ff = funcs.ff_torque(right_knee_angle, len_shank_com, mass_shank)
+        left_hip_ff   = clamp(ff_torque(left_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
+        left_knee_ff  = clamp(ff_torque(left_knee_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
+        right_hip_ff  = clamp(ff_torque(right_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
+        right_knee_ff = clamp(ff_torque(right_knee_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
 
         # get current states (observation)
         raw_state = sim.get_robot_states()
         observation = np.concatenate([
             raw_state.positions[0, JOINTS],
-            #raw_state.velocities[0, JOINTS]
+            raw_state.velocities[0, JOINTS]
         ])
         # get assistive torque to the current states
         action = agent.choose_action(observation)
+        print(action)
 
         # further calculate assistive torques in our way, fusing with action torque:
         torques = np.zeros((1, sim.robot.num_joints))
         # left hip joint
-        torques[0, 7] = w_ff * left_hip_ff + w_action * action[0]
+        torques[0, 7] = W_FF * left_hip_ff + W_ACTION * action[0]
         # right hip joint
-        torques[0, 6] = w_ff * right_hip_ff + w_action * action[1]
+        torques[0, 6] = W_FF * right_hip_ff + W_ACTION * action[1]
         # left knee joint
-        torques[0, 9] = w_ff * (left_knee_ff - left_hip_ff) + w_action * action[2]
+        torques[0, 9] = W_FF * (left_knee_ff - left_hip_ff) + W_ACTION * action[2]
         # right knee joint
-        torques[0, 8] = w_ff * (right_knee_ff - right_hip_ff) + w_action * action[3]
+        torques[0, 8] = W_FF * (right_knee_ff - right_hip_ff) + W_ACTION * action[3]
 
         # add compensation torque back so that sim can reflect 
         torques[0, 9] += left_hip_ff
         torques[0, 8] += right_hip_ff
 
         # joints are mirrored
-        torques[0, 6] *= factor
-        torques[0, 7] *= -1 * factor
-        torques[0, 8] *= factor
-        torques[0, 9] *= -1 * factor
+        torques[0, 7] *= -1 
+        torques[0, 9] *= -1
 
         sim.robot_apply_torque(torques)
         #print(sim.robot.get_applied_joint_efforts())
@@ -147,22 +142,22 @@ while app.is_running():
         # get resulting states
         raw_new = sim.get_robot_states()
         sim_angles = raw_new.positions[0, TORQUE_JOINTS] # mock gait data available only for 4 joints
-        #sim_vel = raw_new.velocities[0, TORQUE_JOINTS] 
+        sim_vel = raw_new.velocities[0, TORQUE_JOINTS] 
 
         # subtract upper body compensation torque as we intended, for accurate reward calculation
         torques[0, 8] -= left_hip_ff
         torques[0, 9] -= right_hip_ff
 
         # compute reward to the current action
-        reward = funcs.compute_reward(
-            sim_angles, gait_data, torques[0, TORQUE_JOINTS]
+        reward = compute_reward(
+            sim_angles, np.deg2rad(gait_data), sim_vel, joint_vel, torques[0, TORQUE_JOINTS]
         )
         score += reward
 
         # new state
         new_observation = np.concatenate([
             raw_new.positions[0, JOINTS],
-            #raw_new.velocities[0, JOINTS]
+            raw_new.velocities[0, JOINTS]
         ])
 
         step += 1
@@ -170,14 +165,13 @@ while app.is_running():
         agent.record(observation, action, reward, new_observation, int(done))
         observation = new_observation
 
-        if step % learn_every == 0:
-            agent.learn()
+        agent.learn()
 
         if done:
             # save scores
             score_history.append(score)
             print(f"Episode {episode} | Score: {score:.2f} | Avg: {np.mean(score_history[-25:]):.2f}")
-            if episode % 25 == 0:
+            if step % LEARN_EVERY == 0:
                 agent.save_modules()
 
 ##app.close()
