@@ -33,7 +33,7 @@ def plot_angles(desired_angles, sim_angles, episode, joint: JOINT_NAMES):
     ax.legend()
     ax.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(f"result/ep{episode}_angle_{joint.value.lower().replace(' ','_')}.png", dpi=150)
+    plt.savefig(f"result/angle_{joint.value.lower().replace(' ','_')}.png", dpi=150)
 
 
 # joint: 1 - L-Hip, 2 - R-Hip, 3 - L-Knee, 4 - R-Knee
@@ -50,7 +50,7 @@ def plot_torques(torques, episode, joint: JOINT_NAMES):
     ax.set_ylabel("Torque (Nm)")
     ax.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(f"result/ep{episode}_torque_{joint.value.lower().replace(' ','_')}.png", dpi=150)
+    plt.savefig(f"result/torque_{joint.value.lower().replace(' ','_')}.png", dpi=150)
 
 
 def plot_rewards(rewards, episode):
@@ -67,4 +67,4 @@ def plot_rewards(rewards, episode):
     ax.set_ylabel("Reward")
     ax.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(f"result/ep{episode}_reward.png", dpi=150)
+    plt.savefig(f"result/reward.png", dpi=150)

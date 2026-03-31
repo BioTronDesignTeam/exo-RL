@@ -1,6 +1,6 @@
 import numpy as np
 
-from data import MockData
+from mock_data import MockData
 from ddpg.agent import Agent
 from utils import ff_torque, clamp, compute_reward
 from sim import Sim, app
@@ -32,14 +32,14 @@ np.random.seed(0)
 
 # constants
 W_FF = 0.5
-W_ACTION = 0.8
+W_ACTION = 1.5 # higher W_ACTION -> more explore range
 VEL_GAIN = 10
 LEARN_EVERY = 4 # learn every 4 steps
 MAX_STEPS = len(gait_trajectory)
 JOINTS = [2, 3, 4, 5, 6, 7, 8, 9] # exclude chassie joints
 TORQUE_JOINTS = [6, 7, 8, 9] # output torque for cyclodial and lower leg joints
-MAX_EPISODES = 5# TODO: configure number of episodes to run
-MAX_TORQUE = 20
+MAX_EPISODES = 5 # TODO: configure number of episodes to run
+MAX_TORQUE = 50
 
 score_history = []
 episode = 0
@@ -50,6 +50,7 @@ gait_iter = iter(gait_trajectory)
 gait_data = None
 observation = None
 prev_angles = None
+prev_torques = np.zeros(4, dtype=np.float32)
 joint_vel = None
 
 # used for plotting
@@ -61,6 +62,10 @@ sim_left_knee_angles = []
 sim_right_knee_angles = []
 sim_left_hip_angles = []
 sim_right_hip_angles = []
+left_knee_torques = []
+right_knee_torques = []
+left_hip_torques = []
+right_hip_torques = []
 rewards = []
 
 left_hip_ff = 0
@@ -84,7 +89,8 @@ while app.is_running():
     if done:
         # one episode is done. reset and start all over again
         gait_iter = iter(gait_trajectory)
-        prev_angles = None 
+        prev_angles = None
+        prev_torques = np.zeros(4, dtype=np.float32)
         sim.reset(reset_robot=True)
         score = 0
         step  = 0
@@ -96,8 +102,8 @@ while app.is_running():
         gait_data = next(gait_iter, None)
 
         if gait_data is None:
-            done = True
-            continue
+            gait_iter = iter(gait_trajectory)
+            gait_data = next(gait_iter)
 
         if prev_angles is None:
             angle_diff = gait_data
@@ -120,10 +126,10 @@ while app.is_running():
         desired_right_hip_angles.append(gait_data[3])
 
         # compute feedforward torque
-        left_hip_ff   = clamp(ff_torque(left_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
         left_knee_ff  = clamp(ff_torque(left_knee_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
-        right_hip_ff  = clamp(ff_torque(right_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
+        left_hip_ff   = clamp(ff_torque(left_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
         right_knee_ff = clamp(ff_torque(right_knee_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
+        right_hip_ff  = clamp(ff_torque(right_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
 
         # get current states (observation)
         raw_state = sim.get_robot_states()
@@ -150,9 +156,10 @@ while app.is_running():
         torques[0, 9] += left_hip_ff
         torques[0, 8] += right_hip_ff
 
-        # joints are mirrored
-        torques[0, 7] *= -1 
-        torques[0, 9] *= -1
+        left_knee_torques.append(torques[0, 9])
+        right_knee_torques.append(torques[0, 8])
+        left_hip_torques.append(torques[0, 7])
+        right_hip_torques.append(torques[0, 6])
 
         sim.robot_apply_torque(torques)
         #print(sim.robot.get_applied_joint_efforts())
@@ -163,14 +170,17 @@ while app.is_running():
         sim_vel = raw_new.velocities[0, TORQUE_JOINTS] 
 
         # subtract upper body compensation torque as we intended, for accurate reward calculation
-        torques[0, 8] -= left_hip_ff
-        torques[0, 9] -= right_hip_ff
+        torques[0, 9] -= left_hip_ff
+        torques[0, 8] -= right_hip_ff
 
         # compute reward to the current action
+        if step == 0:
+            prev_torques = torques[0, TORQUE_JOINTS]
         reward = compute_reward(
-            sim_angles, np.deg2rad(gait_data), sim_vel, joint_vel, torques[0, TORQUE_JOINTS]
+            np.deg2rad(gait_data), sim_angles, joint_vel, sim_vel, torques[0, TORQUE_JOINTS], prev_torques
         )
         score += reward
+
 
         # update for plotting
         sim_left_hip_angles.append(sim_angles[1])
@@ -189,6 +199,8 @@ while app.is_running():
         done = (step >= MAX_STEPS)
         agent.record(observation, action, reward, new_observation, int(done))
         observation = new_observation
+        # update previous torques
+        prev_torques = torques[0, TORQUE_JOINTS]
 
         agent.learn()
 
@@ -217,5 +229,10 @@ plot_angles(desired_angles=desired_left_knee_angles, sim_angles=sim_left_knee_an
 plot_angles(desired_angles=desired_right_knee_angles, sim_angles=sim_right_knee_angles, 
             episode=MAX_EPISODES, joint=JOINT_NAMES.R_KNEE)
 plot_rewards(rewards=rewards, episode=MAX_EPISODES)
+
+plot_torques(left_knee_torques, episode=MAX_EPISODES, joint=JOINT_NAMES.L_KNEE)
+plot_torques(left_hip_torques, episode=MAX_EPISODES, joint=JOINT_NAMES.L_HIP)
+plot_torques(right_knee_torques, episode=MAX_EPISODES, joint=JOINT_NAMES.R_KNEE)
+plot_torques(right_knee_torques, episode=MAX_EPISODES, joint=JOINT_NAMES.R_HIP)
 
 app.close()
