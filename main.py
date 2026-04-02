@@ -122,7 +122,7 @@ while app.is_running():
         if prev_angles[env_id] is None:
             angle_diff = gait_data[env_id]
         else:
-            angle_diff = gait_data - prev_angles
+            angle_diff = gait_data[env_id] - prev_angles[env_id]
         
         # TODO: get velocity from real sensors
         angle_diff = np.deg2rad(angle_diff)

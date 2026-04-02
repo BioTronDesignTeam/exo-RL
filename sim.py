@@ -3,6 +3,7 @@
 #   C:\Users\NexusUser\IsaacLab\_isaac_sim\kit\python\python.exe -m pip install [library names]
 import os
 import torch
+import numpy as np
 from isaacsim import SimulationApp
 
 # starts the simulation with GUI open
@@ -80,9 +81,17 @@ class VecSim:
         self.num_envs = num_envs
         self.spacing = spacing
         self.dt = dt
+
         self.world = None
         self.robots = None
+        self.robot = None          # alias so old main code still works
         self.num_joints = None
+        self.asset_path = None
+
+        # store default root state for all envs
+        self.default_positions = None
+        self.default_orientations = None
+        self.default_root_velocities = None
 
     def setup_scene(self):
         #Create simulation in world
@@ -99,16 +108,20 @@ class VecSim:
         )
         print("Loading USD from:", self.asset_path)
 
-        #Base Envs:
-        base_env_path = "World/envs/env_0"
+        # Base env
+        base_env_path = "/World/envs/env_0"
         base_robot_path = f"{base_env_path}/Exo"
 
-        # add one robot to stage
-        add_reference_to_stage(usd_path=self.asset_path,prim_path=base_robot_path)
+        # Add one robot to stage
+        add_reference_to_stage(
+            usd_path=self.asset_path,
+            prim_path=base_robot_path
+        )
 
-        #Clone env_0 to env_1...env_{N-1}
+        # Clone env_0 to env_1 ... env_{N-1}
         cloner = GridCloner(spacing=self.spacing)
         env_paths = [f"/World/envs/env_{i}" for i in range(self.num_envs)]
+
         cloner.define_base_env(base_env_path)
         cloner.clone(
             source_prim_path=base_env_path,
@@ -116,26 +129,87 @@ class VecSim:
             replicate_physics=True
         )
 
-        #One articulation view over all robots
+        # One articulation view over all robots
         self.robots = Articulation(
             prim_paths_expr="/World/envs/env_.*/Exo",
             name="ExoView"
         )
+        assert self.robots is not None
 
-        assert self.robots
+        # old main uses sim.robot, so alias it
+        self.robot = self.robots
 
         self.world.reset()
         self.robots.initialize()
 
-    def reset(self):
-        self.world.reset()
+        # Number of joints / dofs
+        # depending on Isaac version, one of these may exist
+        if hasattr(self.robots, "num_joints"):
+            self.num_joints = self.robots.num_joints
+        elif hasattr(self.robots, "num_dof"):
+            self.num_joints = self.robots.num_dof
+        else:
+            # fallback from state shape
+            js = self.robots.get_joints_state()
+            self.num_joints = js.positions.shape[1]
 
-    def step(self, joint_torques: torch.Tensor):
-        # joint_torques shape: [num_envs, num_joints]
-        self.robots.set_joint_efforts(joint_torques)
-        self.world.step(render=False)
+        # Default root pose/velocity for all envs
+        self.default_positions = np.zeros((self.num_envs, 3), dtype=np.float32)
+        self.default_positions[:, 2] = 1.0
 
-        joint_state = self.robots.get_joints_state()
-        q = joint_state.positions      # [num_envs, num_joints]
-        qd = joint_state.velocities    # [num_envs, num_joints]
-        return q, qd
+        self.default_orientations = np.zeros((self.num_envs, 4), dtype=np.float32)
+        self.default_orientations[:, 0] = 1.0  # quaternion [w, x, y, z]
+
+        self.default_root_velocities = np.zeros((self.num_envs, 6), dtype=np.float32)
+
+        # Set initial root state
+        self.robot.set_world_poses(
+            positions=self.default_positions,
+            orientations=self.default_orientations
+        )
+        self.robot.set_velocities(self.default_root_velocities)
+
+    def reset(self, reset_robot: bool = False):
+        """
+        Kept compatible with old main signature:
+            sim.reset(reset_robot=False)
+            sim.reset(reset_robot=True)
+        """
+        if self.world is not None:
+            self.world.reset()
+
+        if reset_robot and self.robot is not None:
+            # post_reset usually restores articulation defaults
+            if hasattr(self.robot, "post_reset"):
+                self.robot.post_reset()
+
+        # Re-apply the pinned default root pose / velocity
+        if self.robot is not None:
+            self.robot.set_world_poses(
+                positions=self.default_positions,
+                orientations=self.default_orientations
+            )
+            self.robot.set_velocities(self.default_root_velocities)
+
+    def robot_apply_torque(self, joint_torques):
+        """
+        Accepts torques as numpy or torch with shape [num_envs, num_joints].
+        """
+        if self.robot is None:
+            return
+
+        if isinstance(joint_torques, np.ndarray):
+            joint_torques = torch.tensor(joint_torques, dtype=torch.float32)
+
+        self.robot.set_joint_efforts(joint_torques)
+
+        # Advance physics one step so torque has an effect
+        # self.world.step(render=False)
+
+    def get_robot_states(self):
+        """
+        Returns the same object style your old main expects:
+            raw_state.positions
+            raw_state.velocities
+        """
+        return self.robot.get_joints_state()
