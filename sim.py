@@ -126,7 +126,19 @@ class VecSim:
         cloner.clone(
             source_prim_path=base_env_path,
             prim_paths=env_paths,
-            replicate_physics=True
+            replicate_physics=False
+        )
+        # create physics scene (not auto-created with replicate_physics=False)
+        create_prim(
+            prim_path="/World/PhysicsScene",
+            prim_type="PhysicsScene",
+        )
+
+        # filter collisions between environments
+        cloner.filter_collisions(
+            "/World/PhysicsScene",
+            "/World/collisions",
+            env_paths
         )
 
         # One articulation view over all robots
@@ -152,10 +164,15 @@ class VecSim:
             # fallback from state shape
             js = self.robots.get_joints_state()
             self.num_joints = js.positions.shape[1]
-
+        
         # Default root pose/velocity for all envs
+        # compute grid offsets matching GridCloner layout
+        num_per_row = int(np.ceil(np.sqrt(self.num_envs)))
         self.default_positions = np.zeros((self.num_envs, 3), dtype=np.float32)
-        self.default_positions[:, 2] = 1.0
+        for i in range(self.num_envs):
+            self.default_positions[i, 0] = (i % num_per_row) * self.spacing
+            self.default_positions[i, 1] = (i // num_per_row) * self.spacing
+            self.default_positions[i, 2] = 1.0  # height above ground
 
         self.default_orientations = np.zeros((self.num_envs, 4), dtype=np.float32)
         self.default_orientations[:, 0] = 1.0  # quaternion [w, x, y, z]

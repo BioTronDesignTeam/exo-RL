@@ -77,13 +77,12 @@ sim.robots.set_velocities(velocities=np.zeros((NUM_ENVS, 6), dtype=np.float32))
 while app.is_running():
     app.update()
 
-    # pin exo at air every frame 
+    # pin exo at air every frame (each robot at its grid position)
     sim.robots.set_world_poses(
-        positions=np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), (NUM_ENVS, 1)),
-        orientations=np.tile(np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32), (NUM_ENVS, 1))
+        positions=sim.default_positions,
+        orientations=sim.default_orientations
     )
     sim.robots.set_velocities(velocities=np.zeros((NUM_ENVS, 6), dtype=np.float32))
-
     # if the synchronized rollout finished, reset all envs together
     if np.all(dones):
         score_history.append(float(np.mean(scores)))
