@@ -3,7 +3,7 @@ import numpy as np
 from data import MockData
 from ddpg.agent import Agent
 from utils import ff_torque, clamp, compute_reward
-from sim import Sim, app, VecSim
+from parallel_sim import VecSim, app
 
 from plot import plot_angles, plot_rewards, plot_torques, JOINT_NAMES
 
@@ -16,6 +16,7 @@ gait_trajectory = data.get_trajectory(subject_id=4)
 NUM_ENVS=16
 sim = VecSim(dt=0.005,num_envs=NUM_ENVS) 
 sim.setup_scene()
+assert sim.robots
 
 # input size:  16 = 8 joint angles + 8 joint angular velocity
 # number of output (action): 4 torques for knee and hip joints
@@ -39,7 +40,7 @@ LEARN_EVERY = 4 # learn every 4 steps
 MAX_STEPS = len(gait_trajectory)
 JOINTS = [2, 3, 4, 5, 6, 7, 8, 9] # exclude chassie joints
 TORQUE_JOINTS = [6, 7, 8, 9] # output torque for cyclodial and lower leg joints
-MAX_EPISODES = 5# TODO: configure number of episodes to run
+MAX_EPISODES = 5 # TODO: configure number of episodes to run
 MAX_TORQUE = 20
 
 score_history = []
@@ -83,6 +84,7 @@ while app.is_running():
         orientations=sim.default_orientations
     )
     sim.robots.set_velocities(velocities=np.zeros((NUM_ENVS, 6), dtype=np.float32))
+
     # if the synchronized rollout finished, reset all envs together
     if np.all(dones):
         score_history.append(float(np.mean(scores)))
@@ -160,7 +162,7 @@ while app.is_running():
             actions[env_id] = agent.choose_action(observation[env_id])
 
     # build torque batch
-    torques = np.zeros((NUM_ENVS, sim.robot.num_joints), dtype=np.float32)
+    torques = np.zeros((NUM_ENVS, sim.robots.num_joints), dtype=np.float32)
 
     # left hip joint
     torques[:, 7] = W_FF * left_hip_ff + W_ACTION * actions[:, 0]
