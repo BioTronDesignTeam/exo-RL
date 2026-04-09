@@ -2,6 +2,7 @@ import numpy as np
 
 from sim import Sim, app
 from mock_data import MockData
+from utils import ff_torque
 
 sim = Sim() 
 sim.setup_scene()
