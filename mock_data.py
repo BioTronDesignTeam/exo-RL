@@ -11,7 +11,7 @@ class MockData:
         gait_data = fetch_ucirepo(id=760)
         self.df = pd.DataFrame(gait_data['data']['features'])
 
-    # returns 2d array of [time(s): [left_knee_angle, left_hip_angle, right_knee_angle, right_hip_angle]]
+    # returns 2d array of [time(s): [left_hip_angle, right_hip_angle]]
     def get_trajectory(self, subject_id: int) -> np.ndarray:
         # get subject's left and right hip joint angles
         subset : pd.DataFrame = self.df[

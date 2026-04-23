@@ -14,12 +14,10 @@ data = MockData()
 gait_trajectory = data.get_trajectory(subject_id=4)
 
 NUM_ENVS=16
-sim = VecSim(dt=0.005,num_envs=NUM_ENVS) 
+sim = VecSim(dt=0.005, num_envs=NUM_ENVS) 
 sim.setup_scene()
 assert sim.robots
 
-# input size:  4 = 2 hip joint angles + 2 joint angular velocity (we have motors for only hip joints now)
-# number of output (action): 2 torques for hip joints
 # joints info:
 # ['Left_HChassie_Joint', 'Righ_HChassie_Joint'
 #  'Left_Hip_Shaft_Joint', 'Right_Hip_Shaft_Joint', 
@@ -27,6 +25,8 @@ assert sim.robots
 #  'Left_UpperLegs_Joint', 'Right_UpperLeggs_Joint', 
 #  'Left_LowerLegs_Joint', 'Right_LowerLegs_Joint']
 
+# input size: 4 = 2 x hip joint angles + their angular velocities (we have motors for only hip joints now)
+# number of output (action): 2 torques for hip joints
 agent = Agent(actor_learning_rate=1e-4, critic_learning_rate=1e-3, 
               input_size=4, tau=0.001, batch_size=64, layer1_size=400, layer2_size=300, num_actions=2)
 
@@ -38,10 +38,10 @@ W_ACTION = 1.5 # higher W_ACTION -> more explore range
 VEL_GAIN = 10
 LEARN_EVERY = 4 # learn every 4 steps
 MAX_STEPS = len(gait_trajectory)
-NUM_JOINTS = 2
+NUM_JOINTS = 2 # number of joints to control
 TORQUE_JOINTS = [6, 7]
-MAX_EPISODES = 5 # TODO: configure number of episodes to run
-MAX_TORQUE = 50
+MAX_EPISODES = 3 # TODO: configure number of episodes to run
+ACTION_TORQUE_SCALE = 5
 
 score_history = []
 episode = 0
@@ -54,6 +54,7 @@ gait_data = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
 prev_angles = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
 prev_torques = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
 joint_vel = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+torques = np.zeros((NUM_ENVS, sim.robots.num_joints), dtype=np.float32)
 
 observation = None
 
@@ -86,9 +87,6 @@ while app.is_running():
     if np.all(dones):
         score_history.append(float(np.mean(scores)))
         print(f"Episode {episode} | Avg Score Across Envs: {np.mean(scores):.2f} | Avg(Last 25): {np.mean(score_history[-25:]):.2f}")
-
-        if step % LEARN_EVERY == 0:
-            agent.save_modules()
 
         episode += 1
         if episode >= MAX_EPISODES:
@@ -125,8 +123,8 @@ while app.is_running():
         # TODO: measure velocity from real sensors
         angle_diff = np.deg2rad(angle_diff)
         # vel unit: rps
-        left_hip_vel   = angle_diff[0] / sim.dt
-        right_hip_vel  = angle_diff[1] / sim.dt
+        left_hip_vel = angle_diff[0] / sim.dt
+        right_hip_vel = angle_diff[1] / sim.dt
 
         joint_vel[env_id] = [right_hip_vel, left_hip_vel]
 
@@ -136,8 +134,8 @@ while app.is_running():
             desired_right_hip_angles.append(gait_data[env_id][1])
 
         # compute feedforward torque
-        left_hip_ff[env_id] = clamp(ff_torque(left_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
-        right_hip_ff[env_id] = clamp(ff_torque(right_hip_vel, VEL_GAIN), -MAX_TORQUE, MAX_TORQUE)
+        left_hip_ff[env_id] = ff_torque(left_hip_vel, VEL_GAIN)
+        right_hip_ff[env_id] = ff_torque(right_hip_vel, VEL_GAIN)
 
     # get batched current states
     raw_state = sim.get_robot_states()
@@ -146,14 +144,13 @@ while app.is_running():
         raw_state.velocities[:, TORQUE_JOINTS]
     ], axis=1)
 
-    # current agent still expects one observation at a time
     actions = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+    
     for env_id in range(NUM_ENVS):
         if not dones[env_id]:
-            actions[env_id] = agent.choose_action(observation[env_id])
-
-    # build torque batch
-    torques = np.zeros((NUM_ENVS, sim.robots.num_joints), dtype=np.float32)
+            # action outputs are scaled between -1 and 1.
+            # so scale it accordingly.
+            actions[env_id] = agent.choose_action(observation[env_id]) * ACTION_TORQUE_SCALE
 
     # left hip joint
     torques[:, 7] = W_FF * left_hip_ff + W_ACTION * actions[:, 0]
@@ -177,7 +174,7 @@ while app.is_running():
         raw_new.velocities[:, TORQUE_JOINTS]
     ], axis=1)
 
-    # update for plotting (only for env 0)
+    # update for plotting (plot only env 0 infos)
     sim_left_hip_angles.append(sim_angles[0, 1])
     sim_right_hip_angles.append(sim_angles[0, 0])
     left_hip_torques.append(torques[0, 7]) 
@@ -210,11 +207,11 @@ while app.is_running():
             env_done
         )
 
+    agent.learn()
     step += 1
-    dones[:] = dones | (step >= MAX_STEPS)
-
     if step % LEARN_EVERY == 0:
-        agent.learn()
+        agent.save_modules()
+    dones[:] = dones | (step >= MAX_STEPS)
 
 # convert to degrees
 sim_left_hip_angles = np.rad2deg(sim_left_hip_angles)
