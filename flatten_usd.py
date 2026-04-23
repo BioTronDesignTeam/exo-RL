@@ -4,6 +4,8 @@ app = SimulationApp({"headless": True})
 
 from isaacsim.asset.importer.urdf import _urdf
 
+# run this script to generate a flatten usd from urdf
+
 urdf_interface = _urdf.acquire_urdf_interface()
 import_config = _urdf.ImportConfig()
 

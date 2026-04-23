@@ -4,6 +4,8 @@ from sim import Sim, app
 from mock_data import MockData
 from utils import ff_torque
 
+# test anything here
+
 sim = Sim() 
 sim.setup_scene()
 data = MockData()

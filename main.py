@@ -2,7 +2,7 @@ import numpy as np
 
 from mock_data import MockData
 from ddpg.agent import Agent
-from utils import ff_torque, clamp, compute_reward
+from utils import ff_torque, compute_reward
 from parallel_sim import VecSim, app
 
 from plot import plot_angles, plot_rewards, plot_torques, JOINT_NAMES
@@ -40,7 +40,7 @@ LEARN_EVERY = 4 # learn every 4 steps
 MAX_STEPS = len(gait_trajectory)
 NUM_JOINTS = 2 # number of joints to control
 TORQUE_JOINTS = [6, 7]
-MAX_EPISODES = 3 # TODO: configure number of episodes to run
+MAX_EPISODES = 10 # TODO: configure number of episodes to run
 ACTION_TORQUE_SCALE = 5
 
 score_history = []
