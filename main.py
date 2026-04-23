@@ -1,82 +1,228 @@
 import numpy as np
 
-from data.data import MockData
+from mock_data import MockData
 from ddpg.agent import Agent
-import utils.utils as utils
+from utils import ff_torque, compute_reward
+from parallel_sim import VecSim, app
+
+from plot import plot_angles, plot_rewards, plot_torques, JOINT_NAMES
+
+# launch a script with isaacsim using isim.bat: ex) isim.bat main.py
 
 # process mock data
 data = MockData()
-gait_trajectory = data.get_trajectory(subject_id=1)
+gait_trajectory = data.get_trajectory(subject_id=4)
 
-env = None # initialize Isaac sim
+NUM_ENVS=16
+sim = VecSim(dt=0.005, num_envs=NUM_ENVS) 
+sim.setup_scene()
+assert sim.robots
 
-# input size: 10
-# number of output: 4
+# joints info:
+# ['Left_HChassie_Joint', 'Righ_HChassie_Joint'
+#  'Left_Hip_Shaft_Joint', 'Right_Hip_Shaft_Joint', 
+#  'Left_Hip_Cycloidal_Joint', 'Right_Hip_Cycloidal_Joint', 
+#  'Left_UpperLegs_Joint', 'Right_UpperLeggs_Joint', 
+#  'Left_LowerLegs_Joint', 'Right_LowerLegs_Joint']
+
+# input size: 4 = 2 x hip joint angles + their angular velocities (we have motors for only hip joints now)
+# number of output (action): 2 torques for hip joints
 agent = Agent(actor_learning_rate=1e-4, critic_learning_rate=1e-3, 
-    input_size=[10], tau=0.001, env=env, batch_size=64, layer1_size=400, layer2_size=300, num_actions=4)
+              input_size=4, tau=0.001, batch_size=64, layer1_size=400, layer2_size=300, num_actions=2)
 
 np.random.seed(0)
 
-# assume mass (kg)
-mass_person = 70
-mass_thigh = mass_person * 0.11 
-mass_shank = mass_person * 0.045
-# lengths of center of mass (m)
-len_thigh_com = 0.16 
-len_shank_com = 0.19 
-
-# torque weighting
-w_ff = 0.5
-w_action = 0.8
+# constants
+W_FF = 0.5
+W_ACTION = 1.5 # higher W_ACTION -> more explore range
+VEL_GAIN = 10
+LEARN_EVERY = 4 # learn every 4 steps
+MAX_STEPS = len(gait_trajectory)
+NUM_JOINTS = 2 # number of joints to control
+TORQUE_JOINTS = [6, 7]
+MAX_EPISODES = 10 # TODO: configure number of episodes to run
+ACTION_TORQUE_SCALE = 5
 
 score_history = []
-i = 0
-for gait_data in gait_trajectory:
-    left_knee_angle = gait_data[0]
-    left_hip_angle = gait_data[1]
-    right_knee_angle = gait_data[2]
-    right_hip_angle = gait_data[3]
+episode = 0
+step = 0
+scores = np.zeros(NUM_ENVS, dtype=np.float32)
+dones = np.zeros(NUM_ENVS, dtype=bool)
+# each env gets its own gait iterator/state
+gait_iters = [iter(gait_trajectory) for _ in range(NUM_ENVS)]
+gait_data = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+prev_angles = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+prev_torques = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+joint_vel = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+torques = np.zeros((NUM_ENVS, sim.robots.num_joints), dtype=np.float32)
 
-    left_hip_ff = utils.ff_torque(left_hip_angle, len_thigh_com, mass_thigh)
-    left_knee_ff = utils.ff_torque(left_knee_angle, len_shank_com, mass_shank)
-    right_hip_ff = utils.ff_torque(right_hip_angle, len_thigh_com, mass_thigh)
-    right_knee_ff = utils.ff_torque(right_knee_angle, len_shank_com, mass_shank)
+observation = None
 
-    done = False
-    score = 0
-    observation = env.reset()
-    while not done:
-        action = agent.choose_action(observation)
+# used for plotting
+desired_left_hip_angles = []
+desired_right_hip_angles = []
+sim_left_hip_angles = []
+sim_right_hip_angles = []
+left_hip_torques = []
+right_hip_torques = []
+rewards = []
 
-        fused_torques = [
-            w_ff * (left_knee_ff - left_hip_ff) + w_action * action[0], 
-            w_ff * left_hip_ff + w_action * action[1],
-            w_ff * (right_knee_ff - right_hip_ff) + w_action * action[2],
-            w_ff * right_hip_ff + w_action * action[3]
-        ]
-        # add back upper body compensation torque so sim reflect more realisticlally
-        fused_torques[0] += left_hip_ff
-        fused_torques[2] += right_hip_ff
+left_hip_ff = np.zeros(NUM_ENVS, dtype=np.float32)
+right_hip_ff = np.zeros(NUM_ENVS, dtype=np.float32)
 
-        new_state, done, info = env.step(fused_torques)
+sim.reset(reset_robot=False)
+sim.robots.set_velocities(velocities=np.zeros((NUM_ENVS, 6), dtype=np.float32))
 
-        sim_angles = new_state['joint_positions']
-        sim_vel = new_state['joint_velocities']
-        actual_vel = np.diff(gait_data, axis=0) / 0.01 # assume 100 hz step time
-        # without upper body compansation torque
-        fused_torques[0] -= left_hip_ff
-        fused_torques[2] -= right_hip_ff
+while app.is_running():
+    app.update()
 
-        # compute reward
-        reward = utils.compute_reward(sim_angles, gait_data, sim_vel, actual_vel, fused_torques)
-        agent.record(observation, action, reward, new_state, int(done))
-        agent.learn()
-        score += reward
-        observation = new_state
+    # pin exo at air every frame (each robot at its grid position)
+    sim.robots.set_world_poses(
+        positions=sim.default_positions,
+        orientations=sim.default_orientations
+    )
+    sim.robots.set_velocities(velocities=np.zeros((NUM_ENVS, 6), dtype=np.float32))
+
+    # if the synchronized rollout finished, reset all envs together
+    if np.all(dones):
+        score_history.append(float(np.mean(scores)))
+        print(f"Episode {episode} | Avg Score Across Envs: {np.mean(scores):.2f} | Avg(Last 25): {np.mean(score_history[-25:]):.2f}")
+
+        episode += 1
+        if episode >= MAX_EPISODES:
+            break
+
+        gait_iters = [iter(gait_trajectory) for _ in range(NUM_ENVS)]
+        gait_data = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+        prev_angles = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+        joint_vel = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
+        scores[:] = 0.0
+        dones[:] = False
+        step = 0
+        sim.reset(reset_robot=True)
+        continue
+
+    # advance desired trajectory for each env
+    for env_id in range(NUM_ENVS):
+        if dones[env_id]:
+            continue
+
+        prev_angles[env_id] = gait_data[env_id]
+        # fetch a gait data from trajectory
+        gait_data[env_id] = next(gait_iters[env_id], np.zeros((NUM_ENVS, NUM_JOINTS)))
+
+        if gait_data[env_id] is np.all(gait_data[env_id] == 0):
+            dones[env_id] = True
+            continue
+
+        if prev_angles[env_id] is np.all(prev_angles[env_id] == 0):
+            angle_diff = gait_data[env_id]
+        else:
+            angle_diff = gait_data[env_id] - prev_angles[env_id]
+        
+        # TODO: measure velocity from real sensors
+        angle_diff = np.deg2rad(angle_diff)
+        # vel unit: rps
+        left_hip_vel = angle_diff[0] / sim.dt
+        right_hip_vel = angle_diff[1] / sim.dt
+
+        joint_vel[env_id] = [right_hip_vel, left_hip_vel]
+
+        # plotting: only store env 0 so plots stay meaningful
+        if env_id == 0:
+            desired_left_hip_angles.append(gait_data[env_id][0])
+            desired_right_hip_angles.append(gait_data[env_id][1])
+
+        # compute feedforward torque
+        left_hip_ff[env_id] = ff_torque(left_hip_vel, VEL_GAIN)
+        right_hip_ff[env_id] = ff_torque(right_hip_vel, VEL_GAIN)
+
+    # get batched current states
+    raw_state = sim.get_robot_states()
+    observation = np.concatenate([
+        raw_state.positions[:, TORQUE_JOINTS],
+        raw_state.velocities[:, TORQUE_JOINTS]
+    ], axis=1)
+
+    actions = np.zeros((NUM_ENVS, NUM_JOINTS), dtype=np.float32)
     
-    score_history.append(score)
-    i += 1
-    if i % 25 == 0:
-        agent.save_modules()
+    for env_id in range(NUM_ENVS):
+        if not dones[env_id]:
+            # action outputs are scaled between -1 and 1.
+            # so scale it accordingly.
+            actions[env_id] = agent.choose_action(observation[env_id]) * ACTION_TORQUE_SCALE
 
-# TODO: plot graph
+    # left hip joint
+    torques[:, 7] = W_FF * left_hip_ff + W_ACTION * actions[:, 0]
+    # right hip joint
+    torques[:, 6] = W_FF * right_hip_ff + W_ACTION * actions[:, 1]
+
+    # update prev torque (used for reward calculation ensuring to apply torque smoothly)
+    if step == 0:
+        prev_torques = torques[:, TORQUE_JOINTS]
+
+    sim.robot_apply_torque(torques)
+
+    # resulting batched states
+    raw_new = sim.get_robot_states()
+    sim_angles = raw_new.positions[:, TORQUE_JOINTS]
+    sim_vel = raw_new.velocities[:, TORQUE_JOINTS]
+
+    # new batched observation
+    new_observation = np.concatenate([
+        raw_new.positions[:, TORQUE_JOINTS],
+        raw_new.velocities[:, TORQUE_JOINTS]
+    ], axis=1)
+
+    # update for plotting (plot only env 0 infos)
+    sim_left_hip_angles.append(sim_angles[0, 1])
+    sim_right_hip_angles.append(sim_angles[0, 0])
+    left_hip_torques.append(torques[0, 7]) 
+    right_hip_torques.append(torques[0, 6])
+
+    # compute/store reward per env
+    for env_id in range(NUM_ENVS):
+        if dones[env_id]:
+            continue
+
+        reward = compute_reward(
+            sim_angles[env_id],
+            np.deg2rad(gait_data[env_id]),
+            sim_vel[env_id],
+            joint_vel[env_id],
+            torques[env_id, TORQUE_JOINTS],
+            prev_torques=prev_torques[env_id]
+        )
+
+        scores[env_id] += reward
+        # update for plotting
+        rewards.append(reward)
+
+        env_done = int(step + 1 >= MAX_STEPS)
+        agent.record(
+            observation[env_id],
+            actions[env_id],
+            reward,
+            new_observation[env_id],
+            env_done
+        )
+
+    agent.learn()
+    step += 1
+    if step % LEARN_EVERY == 0:
+        agent.save_modules()
+    dones[:] = dones | (step >= MAX_STEPS)
+
+# convert to degrees
+sim_left_hip_angles = np.rad2deg(sim_left_hip_angles)
+sim_right_hip_angles = np.rad2deg(sim_right_hip_angles)
+# plot graphs
+plot_angles(desired_angles=desired_left_hip_angles, sim_angles=sim_left_hip_angles, 
+            episode=MAX_EPISODES, joint=JOINT_NAMES.L_HIP)
+plot_angles(desired_angles=desired_right_hip_angles, sim_angles=sim_right_hip_angles, 
+            episode=MAX_EPISODES, joint=JOINT_NAMES.R_HIP)
+plot_rewards(rewards=rewards[1:], episode=MAX_EPISODES)
+plot_torques(left_hip_torques, episode=MAX_EPISODES, joint=JOINT_NAMES.L_HIP)
+plot_torques(right_hip_torques, episode=MAX_EPISODES, joint=JOINT_NAMES.R_HIP)
+
+app.close()

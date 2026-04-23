@@ -13,7 +13,7 @@ class CriticNetwork(t.nn.Module):
         self.fc1_size = fc1_size
         self.fc2_size = fc2_size
         self.num_actions = num_actions
-        self.checkpoint_file = os.path.join(checkpoint_dir, name, "_ddpg")
+        self.checkpoint_file = os.path.join(checkpoint_dir, name + "_ddpg")
 
         # Creates the first fully connected (FC) layer or idden layer
         self.fc1 = t.nn.Linear(input_size, fc1_size)
@@ -30,13 +30,13 @@ class CriticNetwork(t.nn.Module):
         self.bn1 = t.nn.LayerNorm(fc1_size)
 
         # Creates the second hidden layer
-        self.fc2 = t.nn.Linear(fc1_size, fc2_size)
-        f2 = 1 / np.sqrt(self.fc2.weight.data.size()[0])
+        self.fc2 = t.nn.Linear(fc1_size + num_actions, fc2_size)
+        f2 = 1 / np.sqrt(self.fc2.weight.data.size()[1])
+        t.nn.init.uniform_(self.fc2.weight.data, -f2, f2)
         t.nn.init.uniform_(self.fc2.bias.data, -f2, f2)
         self.bn2 = t.nn.LayerNorm(fc2_size)
 
         # Creates the output layer
-        self.action_value = t.nn.Linear(num_actions, fc2_size)
         f3 = 0.003
         self.q = t.nn.Linear(fc2_size, 1)
         t.nn.init.uniform_(self.q.weight.data, -f3, f3)
@@ -51,7 +51,7 @@ class CriticNetwork(t.nn.Module):
 
         # select where to run the policy on cpu or gpu.
         # since this is expensive algorithm run this on GPU. CPU is not recommended.
-        self.device = t.device('cuda:0' if t.cuda.is_available() else 'cpu')
+        self.device = t.device('cuda' if t.cuda.is_available() else 'cpu')
         
         self.to(self.device)
 
@@ -68,23 +68,18 @@ class CriticNetwork(t.nn.Module):
         # ReLU is just a simple way to add non-linearity to the network
         state_value = t.nn.functional.relu(state_value)
         # process the fc1 outputs through fc2
-        state_value = self.fc2(state_value)
-        # normalize outputs
-        state_value = self.bn2(state_value)
-
+        state_value = self.fc2(t.cat([state_value, action], dim=1))
+        state_value = t.nn.functional.relu(self.bn2(state_value))
         # process the action input through its own layer and apply ReLU.
-        action_value = t.nn.functional.relu(self.action_value(action))
-        # combine the processed state and action features. Then apply ReLU to introduce non-linearity.
-        q_value = t.nn.functional.relu(t.add(state_value, action_value))
-        # pass the combined features to the final layer, producing Q-value for this action.
-        q_value = self.q(q_value)
+        q_value = self.q(state_value)
 
         return q_value 
 
     def save_checkpoint(self):
         print('... saving checkpoint ...')
+        os.makedirs(os.path.dirname(self.checkpoint_file), exist_ok=True)
         t.save(self.state_dict(), self.checkpoint_file)
 
     def load_checkpoint(self):
         print('... loading checkpoint ...')
-        self.load_state_dict(t.load(self.checkpoint_file))
+        self.load_state_dict(t.load(self.checkpoint_file, map_location=self.device))

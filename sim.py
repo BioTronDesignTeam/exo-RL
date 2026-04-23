@@ -1,0 +1,73 @@
+# add additional libraries from venv
+# to install additional libraries to isaacsim python venv:
+#   C:\Users\NexusUser\IsaacLab\_isaac_sim\kit\python\python.exe -m pip install [library names]
+import os
+from isaacsim import SimulationApp
+
+# starts the simulation with GUI open
+# must initialize SimulationApp first to import apis below
+app = SimulationApp({"headless": False})
+
+from isaacsim.core.api import World
+from isaacsim.core.prims import Articulation
+from isaacsim.core.utils.types import JointsState, ArticulationActions
+from isaacsim.core.utils.stage import add_reference_to_stage
+from isaacsim.core.utils.viewports import set_camera_view
+from isaacsim.core.utils.prims import create_prim
+
+class Sim:
+    def __init__(self, dt=0.005):
+        self.dt = dt
+
+    def setup_scene(self):
+        # create the simulation world
+        self.world = World(stage_units_in_meters=1.0)
+        self.world.scene.add_default_ground_plane()
+        self.world.set_simulation_dt(physics_dt=self.dt)
+
+        # load exo usd
+        self.asset_path = os.path.join(
+            os.getcwd(), "model", "assembly-usd", "MK1_FB900_Full_Body_Assembly_Flattned7.usd")
+        print("Loading USD from:", self.asset_path)
+
+        self.robot_prim = add_reference_to_stage(
+            usd_path=self.asset_path,
+            prim_path="/World/Exo"
+        )
+
+        # create an Articulation object for robot control
+        self.robot : Articulation = Articulation(prim_paths_expr="/World/Exo", name="Exo")
+        assert self.robot
+  
+        ## set camera view
+        set_camera_view(
+            eye=[5.0, 0, 1.5], target=[0.00, 0.00, 1.00], camera_prim_path="/OmniverseKit_Persp"
+        )  
+
+        # add light
+        create_prim(
+            prim_path="/World/Light", 
+            prim_type="SphereLight",
+            position=[1.0, 1.0, 1.0],
+            attributes={
+                "inputs:radius": 0.01,
+                "inputs:intensity": 5e3,
+                "inputs:color": (1.0, 0.0, 1.0)
+            })
+        
+    def reset(self, reset_robot: bool = False):
+        if self.world:
+            self.world.reset()
+        if reset_robot and self.robot:
+            self.robot.post_reset()
+
+    def robot_apply_torque(self, joint_torques):
+        if self.robot:
+            self.robot.set_joint_efforts(efforts=joint_torques)
+
+    def robot_apply_action(self, action: ArticulationActions):
+        if self.robot:
+            self.robot.apply_action(action)
+
+    def get_robot_states(self) -> JointsState:
+        return self.robot.get_joints_state()
